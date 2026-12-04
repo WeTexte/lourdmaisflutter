@@ -4,8 +4,29 @@ import 'database/database_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await DatabaseHelper.instance.database;
-  runApp(const NodeDatabaseApp());
+
+  try {
+    debugPrint('Initialisation SQLite...');
+
+    await DatabaseHelper.instance.database;
+
+    debugPrint('SQLite initialisée avec succès');
+
+    runApp(const NodeDatabaseApp());
+  } catch (e, stack) {
+    debugPrint('ERREUR SQLITE : $e');
+    debugPrint('$stack');
+
+    runApp(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Text('Erreur SQLite : $e'),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class NodeDatabaseApp extends StatelessWidget {
