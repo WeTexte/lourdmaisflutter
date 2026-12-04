@@ -2,29 +2,55 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
 class DatabaseHelper {
-  static final DatabaseHelper instance = DatabaseHelper._();
   DatabaseHelper._();
 
+  static final DatabaseHelper instance = DatabaseHelper._();
+
   static Database? _database;
+  static Future<Database>? _databaseFuture;
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-
-    final dbPath = await getDatabasesPath();
-
-    _database = await openDatabase(
-      join(dbPath, 'node_database.db'),
-      version: 1,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-      },
-      onCreate: (db, version) async {
-        await _createTables(db);
-      },
-    );
-
+Future<Database> get database async {
+  if (_database != null && _database!.isOpen) {
     return _database!;
   }
+
+  final existingFuture = _databaseFuture;
+
+  if (existingFuture != null) {
+    return existingFuture;
+  }
+
+  final future = _openDatabase();
+  _databaseFuture = future;
+
+  try {
+    return await future;
+  } catch (e) {
+    if (identical(_databaseFuture, future)) {
+      _databaseFuture = null;
+    }
+    rethrow;
+  }
+}
+
+Future<Database> _openDatabase() async {
+  final dbPath = await getDatabasesPath();
+  final path = join(dbPath, 'node_database.db');
+
+  final db = await openDatabase(
+    path,
+    version: 1,
+    onConfigure: (db) async {
+      await db.execute('PRAGMA foreign_keys = ON');
+    },
+    onCreate: (db, version) async {
+      await _createTables(db);
+    },
+  );
+
+  _database = db;
+  return db;
+}
 
   Future<void> _createTables(Database db) async {
     await db.execute('''
@@ -234,8 +260,11 @@ class DatabaseHelper {
 
   // Fermeture
   Future<void> close() async {
-    final db = await database;
-    await db.close();
-    _database = null;
-  }
+  final db = await database;
+
+  await db.close();
+
+  _database = null;
+  _databaseFuture = null;
+}
 }

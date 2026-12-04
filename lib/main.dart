@@ -1,16 +1,29 @@
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import 'database/database_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialisation SQLite pour les plateformes desktop
+  if (Platform.isWindows ||
+      Platform.isLinux ||
+      Platform.isMacOS) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+
   try {
     debugPrint('Initialisation SQLite...');
 
-    await DatabaseHelper.instance.database;
+    final db = await DatabaseHelper.instance.database;
 
-    debugPrint('SQLite initialisée avec succès');
+    debugPrint('SQLite ouverte : ${db.isOpen}');
 
     runApp(const NodeDatabaseApp());
   } catch (e, stack) {
@@ -28,6 +41,7 @@ void main() async {
     );
   }
 }
+
 
 class NodeDatabaseApp extends StatelessWidget {
   const NodeDatabaseApp({super.key});
@@ -67,8 +81,18 @@ class _DatabaseScreenState extends State<DatabaseScreen> {
     'CHANNEL_TAG': ['channel_id', 'tag_id'],
   };
 
-  Future<void> refresh() async {
-    if (mounted) setState(() {});
+  late Future<List<Map<String, dynamic>>> recordsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    recordsFuture = db.getAll(selectedTable);
+  }
+
+  void refresh() {
+    setState(() {
+      recordsFuture = db.getAll(selectedTable);
+    });
   }
 
   Future<void> editRecord(
@@ -139,7 +163,7 @@ class _DatabaseScreenState extends State<DatabaseScreen> {
         );
       }
 
-      await refresh();
+       refresh();
     } catch (e) {
       if (!mounted) return;
 
@@ -177,7 +201,7 @@ class _DatabaseScreenState extends State<DatabaseScreen> {
 
     try {
       await db.delete(selectedTable, where, args);
-      await refresh();
+       refresh();
     } catch (e) {
       if (!mounted) return;
 
@@ -223,15 +247,18 @@ class _DatabaseScreenState extends State<DatabaseScreen> {
                 title: Text(table),
                 selected: selectedTable == table,
                 onTap: () {
-                  setState(() => selectedTable = table);
-                  Navigator.pop(context);
-                },
+  setState(() {
+    selectedTable = table;
+    recordsFuture = db.getAll(table);
+  });
+  Navigator.pop(context);
+},
               ),
           ],
         ),
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: db.getAll(selectedTable),
+        future: recordsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
